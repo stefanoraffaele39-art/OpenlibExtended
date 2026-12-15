@@ -1533,7 +1533,16 @@ class SearchManager {
   Future<_Outcome> _searchOne(
       SearchProvider provider, SearchQuery query, AppLogger logger) async {
     try {
-      final books = await provider.search(query);
+      // A mirror that accepts the connection but never answers (blocked
+      // by an ISP, say) must not hold the whole chain: LibGen and
+      // Z-Library get a hard cap so the next source runs. Anna's Archive
+      // and WeLib may need a DDoS challenge solved, so they keep the
+      // time they need.
+      final cappable = provider.id == SearchProviderId.libgen ||
+          provider.id == SearchProviderId.zlibrary;
+      final books = cappable
+          ? await provider.search(query).timeout(const Duration(seconds: 12))
+          : await provider.search(query);
       logger.info('${provider.displayName} returned ${books.length} books',
           tag: 'SearchManager');
       // Stamp every result with its catalog so the UI can show where
