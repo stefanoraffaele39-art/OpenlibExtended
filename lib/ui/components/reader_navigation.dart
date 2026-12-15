@@ -89,7 +89,7 @@ class ReaderNavMenuButton extends StatelessWidget {
         CheckedPopupMenuItem<String>(
           value: 'tap',
           checked: settings.tapPaging,
-          child: const Text('Tap to turn page'),
+          child: const Text('Pages (tap to turn)'),
         ),
         CheckedPopupMenuItem<String>(
           value: 'scroll',

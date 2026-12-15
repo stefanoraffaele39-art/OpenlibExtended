@@ -98,10 +98,26 @@ class BookInfoCard extends ConsumerWidget {
             // Book thumbnail with download indicator
             Stack(
               children: [
+                // No cover URL at all (e.g. a library book saved without
+                // one): CachedNetworkImage cannot load "" and used to
+                // leave an empty box, so show a plain placeholder.
+                if (coverUrl == null || coverUrl.isEmpty)
+                  Container(
+                    decoration: BoxDecoration(
+                      borderRadius: BorderRadius.circular(5),
+                      color: "#F8C0C8".toColor(),
+                    ),
+                    height: 140,
+                    width: 90,
+                    child: const Center(
+                      child: Icon(Icons.menu_book_rounded),
+                    ),
+                  )
+                else
                 CachedNetworkImage(
                   height: 140,
                   width: 90,
-                  imageUrl: coverUrl ?? "",
+                  imageUrl: coverUrl,
                   // libgen mirrors serve /covers/ only with a same-host
                   // ads.php Referer; without it the response is 200 but
                   // empty. The host comes from the cover URL itself, so

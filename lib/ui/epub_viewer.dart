@@ -25,6 +25,7 @@ import 'package:openlib/services/database.dart' show MyLibraryDb;
 import 'package:openlib/services/platform_utils.dart';
 import 'package:openlib/ui/components/reader_help_overlay.dart';
 import 'package:openlib/ui/components/reader_navigation.dart';
+import 'package:openlib/ui/epub_paged_viewer.dart';
 
 Future<void> launchEpubViewer({
   required String fileName,
@@ -74,12 +75,51 @@ class EpubViewerWidget extends ConsumerStatefulWidget {
 }
 
 class _EpubViewState extends ConsumerState<EpubViewerWidget> {
+  ReaderNavSettings? _nav;
+
+  @override
+  void initState() {
+    super.initState();
+    ReaderNavSettings.load().then((value) {
+      if (mounted) setState(() => _nav = value);
+    });
+  }
+
+  void _onNavChanged(ReaderNavSettings next) {
+    if (mounted) setState(() => _nav = next);
+  }
+
   @override
   Widget build(BuildContext context) {
     final filePath = ref.watch(filePathProvider(widget.fileName));
+    final nav = _nav;
     return filePath.when(
       data: (data) {
-        return EpubViewer(filePath: data, fileName: widget.fileName);
+        if (nav == null) {
+          return Scaffold(
+            body: Center(
+              child: CircularProgressIndicator(
+                color: Theme.of(context).colorScheme.secondary,
+              ),
+            ),
+          );
+        }
+        // Real pages (WebView) on phones; the scrolling reader for
+        // "Continuous scroll" and on desktop.
+        if (PlatformUtils.isMobile && nav.tapPaging) {
+          return PagedEpubViewer(
+            filePath: data,
+            fileName: widget.fileName,
+            nav: nav,
+            onNavChanged: _onNavChanged,
+          );
+        }
+        return EpubViewer(
+          filePath: data,
+          fileName: widget.fileName,
+          nav: nav,
+          onNavChanged: _onNavChanged,
+        );
       },
       error: (error, stack) {
         return Scaffold(
@@ -114,10 +154,18 @@ class _EpubViewState extends ConsumerState<EpubViewerWidget> {
 }
 
 class EpubViewer extends ConsumerStatefulWidget {
-  const EpubViewer({super.key, required this.filePath, required this.fileName});
+  const EpubViewer({
+    super.key,
+    required this.filePath,
+    required this.fileName,
+    this.nav = const ReaderNavSettings(),
+    this.onNavChanged,
+  });
 
   final String filePath;
   final String fileName;
+  final ReaderNavSettings nav;
+  final ValueChanged<ReaderNavSettings>? onNavChanged;
 
   @override
   ConsumerState<EpubViewer> createState() => _EpubViewerState();
@@ -144,7 +192,7 @@ class _EpubViewerState extends ConsumerState<EpubViewer>
     with WidgetsBindingObserver {
   late EpubController _epubReaderController;
   final GlobalKey _viewKey = GlobalKey();
-  ReaderNavSettings _nav = const ReaderNavSettings();
+  late ReaderNavSettings _nav = widget.nav;
   DateTime _lastSave = DateTime.fromMillisecondsSinceEpoch(0);
   bool _showTutorial = false;
   final FocusNode _focusNode = FocusNode();
@@ -172,9 +220,6 @@ class _EpubViewerState extends ConsumerState<EpubViewer>
     );
 
     _loadFontSize();
-    ReaderNavSettings.load().then((value) {
-      if (mounted) setState(() => _nav = value);
-    });
     WidgetsBinding.instance.addObserver(this);
 
     if (ttsAvailableOnPlatform()) {
@@ -275,6 +320,7 @@ class _EpubViewerState extends ConsumerState<EpubViewer>
   void _changeNav(ReaderNavSettings next) {
     setState(() => _nav = next);
     next.save();
+    widget.onNavChanged?.call(next);
   }
 
   Future<void> _loadFontSize() async {
