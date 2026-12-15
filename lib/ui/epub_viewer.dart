@@ -3,6 +3,7 @@ import 'dart:io';
 
 // Flutter imports:
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:openlib/l10n/app_localizations.dart';
 
 // Package imports:
@@ -23,6 +24,7 @@ import 'package:openlib/state/state.dart'
 import 'package:openlib/services/database.dart' show MyLibraryDb;
 import 'package:openlib/services/platform_utils.dart';
 import 'package:openlib/ui/components/reader_help_overlay.dart';
+import 'package:openlib/ui/components/reader_navigation.dart';
 
 Future<void> launchEpubViewer({
   required String fileName,
@@ -121,8 +123,29 @@ class EpubViewer extends ConsumerStatefulWidget {
   ConsumerState<EpubViewer> createState() => _EpubViewerState();
 }
 
-class _EpubViewerState extends ConsumerState<EpubViewer> {
+/// Scroll physics that ignores the user's finger/wheel but still lets the
+/// reader move programmatically (tap paging, table of contents, TTS).
+/// Clamping keeps taps from scrolling past the first or last line.
+class _TapPagingPhysics extends ClampingScrollPhysics {
+  const _TapPagingPhysics({super.parent});
+
+  @override
+  _TapPagingPhysics applyTo(ScrollPhysics? ancestor) =>
+      _TapPagingPhysics(parent: buildParent(ancestor));
+
+  @override
+  bool get allowUserScrolling => false;
+
+  @override
+  bool shouldAcceptUserOffset(ScrollMetrics position) => false;
+}
+
+class _EpubViewerState extends ConsumerState<EpubViewer>
+    with WidgetsBindingObserver {
   late EpubController _epubReaderController;
+  final GlobalKey _viewKey = GlobalKey();
+  ReaderNavSettings _nav = const ReaderNavSettings();
+  DateTime _lastSave = DateTime.fromMillisecondsSinceEpoch(0);
   bool _showTutorial = false;
   final FocusNode _focusNode = FocusNode();
 
@@ -149,6 +172,10 @@ class _EpubViewerState extends ConsumerState<EpubViewer> {
     );
 
     _loadFontSize();
+    ReaderNavSettings.load().then((value) {
+      if (mounted) setState(() => _nav = value);
+    });
+    WidgetsBinding.instance.addObserver(this);
 
     if (ttsAvailableOnPlatform()) {
       _tts = TtsService();
@@ -162,6 +189,92 @@ class _EpubViewerState extends ConsumerState<EpubViewer> {
       _checkTutorial();
       _focusNode.requestFocus();
     });
+  }
+
+  // ------------------------------------------------------------------
+  // Reading position + page turning
+  // ------------------------------------------------------------------
+
+  /// Writes the current reading position. Never stores an empty position:
+  /// that would reset the book to "Unread" and lose the place.
+  void _savePosition({bool force = false}) {
+    try {
+      final now = DateTime.now();
+      if (!force && now.difference(_lastSave) < const Duration(seconds: 2)) {
+        return;
+      }
+      final cfi = _epubReaderController.generateEpubCfi();
+      if (cfi == null || cfi.isEmpty) return;
+      _lastSave = now;
+      saveEpubState(widget.fileName, cfi, ref);
+    } catch (_) {
+      // The document may not be loaded yet; nothing to save then.
+    }
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    // A process killed in the background must not lose the place.
+    if (state == AppLifecycleState.paused ||
+        state == AppLifecycleState.inactive) {
+      _savePosition(force: true);
+    }
+  }
+
+  /// Finds the vertical scroll position of the book's list. EpubView does
+  /// not expose its scroll offset, so it is looked up in the element tree.
+  ScrollPosition? _findScrollPosition() {
+    ScrollPosition? found;
+    void visit(Element element) {
+      if (found != null) return;
+      if (element is StatefulElement && element.state is ScrollableState) {
+        final position = (element.state as ScrollableState).position;
+        if (position.axis == Axis.vertical) {
+          found = position;
+          return;
+        }
+      }
+      element.visitChildren(visit);
+    }
+
+    (_viewKey.currentContext as Element?)?.visitChildren(visit);
+    return found;
+  }
+
+  /// Moves one screen forward (direction 1) or back (-1), keeping a little
+  /// overlap so no line is lost between pages.
+  void _turnPage(int direction) {
+    final position = _findScrollPosition();
+    if (position == null) return;
+    final target = position.pixels + position.viewportDimension * 0.9 * direction;
+    position
+        .animateTo(
+          target,
+          duration: const Duration(milliseconds: 220),
+          curve: Curves.easeOut,
+        )
+        .whenComplete(_savePosition);
+  }
+
+  KeyEventResult _onKey(FocusNode node, KeyEvent event) {
+    if (!_nav.tapPaging || event is! KeyDownEvent) return KeyEventResult.ignored;
+    final key = event.logicalKey;
+    final forward = _nav.rtl ? LogicalKeyboardKey.arrowLeft : LogicalKeyboardKey.arrowRight;
+    final backward = _nav.rtl ? LogicalKeyboardKey.arrowRight : LogicalKeyboardKey.arrowLeft;
+    if (key == forward || key == LogicalKeyboardKey.pageDown) {
+      _turnPage(1);
+      return KeyEventResult.handled;
+    }
+    if (key == backward || key == LogicalKeyboardKey.pageUp) {
+      _turnPage(-1);
+      return KeyEventResult.handled;
+    }
+    return KeyEventResult.ignored;
+  }
+
+  void _changeNav(ReaderNavSettings next) {
+    setState(() => _nav = next);
+    next.save();
   }
 
   Future<void> _loadFontSize() async {
@@ -329,13 +442,13 @@ class _EpubViewerState extends ConsumerState<EpubViewer> {
   @override
   void deactivate() {
     // Save EPUB state when leaving
-    final cfi = _epubReaderController.generateEpubCfi();
-    saveEpubState(widget.fileName, cfi, ref);
+    _savePosition(force: true);
     super.deactivate();
   }
 
   @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
     _tts?.dispose();
     _focusNode.dispose();
     _epubReaderController.dispose();
@@ -401,6 +514,7 @@ class _EpubViewerState extends ConsumerState<EpubViewer> {
               onPressed: _cycleTtsRate,
             ),
           ],
+          ReaderNavMenuButton(settings: _nav, onChanged: _changeNav),
           IconButton(
             tooltip: AppLocalizations.of(context).decreaseFontSize,
             icon: Icon(Icons.text_decrease,
@@ -436,22 +550,42 @@ class _EpubViewerState extends ConsumerState<EpubViewer> {
             child: Focus(
               focusNode: _focusNode,
               autofocus: true,
+              onKeyEvent: _onKey,
               child: positionAsync.when(
                 data: (savedCfi) {
-                  return EpubView(
+                  return TapPagingDetector(
+                    enabled: _nav.tapPaging,
+                    rtl: _nav.rtl,
+                    onNext: () => _turnPage(1),
+                    onPrevious: () => _turnPage(-1),
+                    child: ScrollConfiguration(
+                      behavior: ScrollConfiguration.of(context).copyWith(
+                        physics:
+                            _nav.tapPaging ? const _TapPagingPhysics() : null,
+                        scrollbars: !_nav.tapPaging,
+                      ),
+                      child: KeyedSubtree(
+                        key: _viewKey,
+                        child: EpubView(
                     controller: _epubReaderController,
                     onDocumentLoaded: (document) {
                       // Restore position if available
                       if (savedCfi != null && savedCfi.isNotEmpty) {
-                        _epubReaderController.gotoEpubCfi(savedCfi);
+                        // Wait one frame so the list is attached before
+                        // jumping, otherwise the jump can be dropped.
+                        WidgetsBinding.instance.addPostFrameCallback((_) {
+                          if (!mounted) return;
+                          try {
+                            _epubReaderController.gotoEpubCfi(savedCfi);
+                          } catch (_) {}
+                        });
                       }
                     },
                     onChapterChanged: (value) {
                       // Land the position on every chapter change: a
                       // process kill mid-book then loses at most one
                       // chapter, not the whole session.
-                      final cfi = _epubReaderController.generateEpubCfi();
-                      saveEpubState(widget.fileName, cfi, ref);
+                      _savePosition(force: true);
                       // Reading aloud continues into the chapter the
                       // reader just landed on - whether the user swiped
                       // there or TTS advanced itself.
@@ -472,6 +606,9 @@ class _EpubViewerState extends ConsumerState<EpubViewer> {
                         ),
                       ),
                       chapterDividerBuilder: (_) => const Divider(),
+                    ),
+                        ),
+                      ),
                     ),
                   );
                 },

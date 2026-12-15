@@ -92,7 +92,7 @@ class PelletContainer extends StatelessWidget {
                       ? Theme.of(context).colorScheme.secondary
                       : (Theme.of(context).brightness == Brightness.dark
                           ? const Color(
-                              0xFF1E1E1E) // Dark Grey for unselected in Dark Mode
+                              0xFF30302E) // Dark surface for unselected in Dark Mode
                           : Theme.of(context)
                               .colorScheme
                               .primary), // White for unselected in Light Mode
@@ -138,7 +138,7 @@ class PelletContainer extends StatelessWidget {
                       ? Theme.of(context).colorScheme.secondary
                       : (Theme.of(context).brightness == Brightness.dark
                           ? const Color(
-                              0xFF1E1E1E) // Dark Grey for unselected in Dark Mode
+                              0xFF30302E) // Dark surface for unselected in Dark Mode
                           : Theme.of(context)
                               .colorScheme
                               .primary), // White for unselected in Light Mode

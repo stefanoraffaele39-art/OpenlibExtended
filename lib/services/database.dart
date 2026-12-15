@@ -95,7 +95,7 @@ class MyLibraryDb {
 
     return await openDatabase(
       path,
-      version: 8,
+      version: 9,
       onCreate: (Database db, int version) async {
         await db.execute(
             'CREATE TABLE mybooks (id TEXT PRIMARY KEY, title TEXT,author TEXT,thumbnail TEXT,link TEXT,publisher TEXT,info TEXT,format TEXT,description TEXT,fileName TEXT)');
@@ -103,7 +103,7 @@ class MyLibraryDb {
             'CREATE TABLE preferences (name TEXT PRIMARY KEY,value TEXT)');
         // Create these tables for all platforms (both mobile and desktop)
         await db.execute(
-            'CREATE TABLE bookposition (fileName TEXT PRIMARY KEY,position TEXT,completed INTEGER DEFAULT 0,manualStatus TEXT)');
+            'CREATE TABLE bookposition (fileName TEXT PRIMARY KEY,position TEXT,completed INTEGER DEFAULT 0,manualStatus TEXT,lastRead INTEGER)');
         await db.execute(
             'CREATE TABLE browserOptions (name TEXT PRIMARY KEY,value TEXT)');
         await db.execute(
@@ -123,7 +123,7 @@ class MyLibraryDb {
         // Create bookposition table on all platforms if not exists
         if (isTableExist.isEmpty) {
           await db.execute(
-              'CREATE TABLE bookposition (fileName TEXT PRIMARY KEY,position TEXT,completed INTEGER DEFAULT 0,manualStatus TEXT)');
+              'CREATE TABLE bookposition (fileName TEXT PRIMARY KEY,position TEXT,completed INTEGER DEFAULT 0,manualStatus TEXT,lastRead INTEGER)');
         }
         // Create browserOptions table on all platforms if not exists
         if (isbrowserOptionsExist.isEmpty) {
@@ -158,6 +158,15 @@ class MyLibraryDb {
           try {
             await db.execute(
                 'ALTER TABLE bookposition ADD COLUMN manualStatus TEXT');
+          } catch (_) {
+            // Column might already exist
+          }
+        }
+        // Last-read timestamp (reading history) arrives with schema v9.
+        if (oldVersion < 9) {
+          try {
+            await db
+                .execute('ALTER TABLE bookposition ADD COLUMN lastRead INTEGER');
           } catch (_) {
             // Column might already exist
           }
@@ -273,19 +282,31 @@ class MyLibraryDb {
   /// Unread or In Progress mark is no longer needed once progress exists.
   Future<void> saveBookState(String fileName, String position) async {
     final dbInstance = await instance.database;
+    final now = DateTime.now().millisecondsSinceEpoch;
     final updated = await dbInstance.rawUpdate(
-      "UPDATE bookposition SET position = ?, "
+      "UPDATE bookposition SET position = ?, lastRead = ?, "
       "manualStatus = CASE WHEN manualStatus = 'completed' "
       "THEN manualStatus ELSE NULL END "
       "WHERE fileName = ?",
-      [position, fileName],
+      [position, now, fileName],
     );
     if (updated == 0) {
       await dbInstance.insert(
         'bookposition',
-        {'fileName': fileName, 'position': position},
+        {'fileName': fileName, 'position': position, 'lastRead': now},
       );
     }
+  }
+
+  /// Map of fileName to the last time the book was read (epoch ms) -
+  /// the reading history. Books never opened are absent.
+  Future<Map<String, int>> getLastReadForAll() async {
+    final dbInstance = await instance.database;
+    final rows = await dbInstance.query('bookposition');
+    return {
+      for (final row in rows)
+        if (row['lastRead'] is int) row['fileName'].toString(): row['lastRead'] as int
+    };
   }
 
   // ------------------------------------------------------------------
@@ -358,13 +379,14 @@ class MyLibraryDb {
     final dbInstance = await instance.database;
     final rows = await dbInstance.query(
       'bookposition',
-      columns: ['position'],
+      columns: ['position', 'lastRead'],
       where: 'fileName = ?',
       whereArgs: [fileName],
       limit: 1,
     );
     final position =
         rows.isEmpty ? '' : (rows.first['position']?.toString() ?? '');
+    final lastRead = rows.isEmpty ? null : rows.first['lastRead'];
     await dbInstance.insert(
       'bookposition',
       {
@@ -372,6 +394,7 @@ class MyLibraryDb {
         'position': status == ReadingStatus.unread ? '' : position,
         'completed': status == ReadingStatus.completed ? 1 : 0,
         'manualStatus': status.key,
+        'lastRead': lastRead,
       },
       conflictAlgorithm: ConflictAlgorithm.replace,
     );

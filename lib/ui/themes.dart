@@ -66,21 +66,28 @@ ThemeData lightTheme = ThemeData(
   ),
 );
 
+// Classic dark palette: warm charcoal instead of pure black, with
+// slightly lighter surfaces for cards, inputs and sheets.
+const Color _darkBackground = Color(0xFF262624);
+const Color _darkSurface = Color(0xFF30302E);
+const Color _darkText = Color(0xFFF5F4EE);
+const Color _darkTextMuted = Color(0xFFC2C0B6);
+
 ThemeData darkTheme = ThemeData(
-  primaryColor: Colors.black,
-  scaffoldBackgroundColor: Colors.black,
-  canvasColor: Colors.black,
+  primaryColor: _darkBackground,
+  scaffoldBackgroundColor: _darkBackground,
+  canvasColor: _darkBackground,
   colorScheme: ColorScheme.dark(
     primary: Colors.white,
-    onPrimary: Colors.black,
+    onPrimary: _darkBackground,
     secondary: secondaryColor,
     tertiary: Colors.white,
-    tertiaryContainer: '#141414'.toColor(),
-    surface: Colors.black,
+    tertiaryContainer: _darkSurface,
+    surface: _darkBackground,
   ),
   appBarTheme: const AppBarTheme(
-    backgroundColor: Colors.black,
-    foregroundColor: Colors.white,
+    backgroundColor: _darkBackground,
+    foregroundColor: _darkText,
   ),
   elevatedButtonTheme: ElevatedButtonThemeData(
     style: ElevatedButton.styleFrom(
@@ -101,26 +108,28 @@ ThemeData darkTheme = ThemeData(
       overflow: TextOverflow.ellipsis,
     ),
     headlineMedium: TextStyle(
-      color: "#F5F5F5".toColor(),
+      color: _darkText,
     ),
     headlineSmall: TextStyle(
-      color: "#E8E2E2".toColor(),
+      color: _darkTextMuted,
     ),
   ),
   fontFamily: GoogleFonts.nunito().fontFamily,
   useMaterial3: true,
+  cardColor: _darkSurface,
+  dividerColor: const Color(0xFF3F3F3B),
+  drawerTheme: const DrawerThemeData(backgroundColor: _darkBackground),
   textSelectionTheme: TextSelectionThemeData(
     selectionColor: secondaryColor,
     selectionHandleColor: secondaryColor,
   ),
   inputDecorationTheme: InputDecorationTheme(
     filled: true,
-    fillColor:
-        const Color(0xFF1E1E1E), // Slightly lighter than black for contrast
+    fillColor: _darkSurface,
     labelStyle: TextStyle(color: Colors.grey[400]),
     hintStyle: TextStyle(color: Colors.grey[600]),
     enabledBorder: OutlineInputBorder(
-      borderSide: BorderSide(color: Colors.grey[800]!),
+      borderSide: BorderSide(color: const Color(0xFF4A4A46)),
       borderRadius: BorderRadius.circular(8),
     ),
     focusedBorder: OutlineInputBorder(

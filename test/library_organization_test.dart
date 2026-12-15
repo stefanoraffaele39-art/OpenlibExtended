@@ -61,6 +61,7 @@ LibraryBook libBook(
   Set<String> tags = const {},
   ReadingStatus status = ReadingStatus.unread,
   int? size,
+  int? lastRead,
 }) {
   final id = title.toLowerCase().replaceAll(' ', '-');
   return LibraryBook(
@@ -68,6 +69,7 @@ LibraryBook libBook(
     tags: tags,
     status: status,
     fileSizeBytes: size,
+    lastReadMs: lastRead,
   );
 }
 
@@ -151,6 +153,21 @@ void main() {
             ReadingStatus.inProgress,
             ReadingStatus.completed,
           ]);
+    });
+
+    test('recentlyRead puts the latest read first and unread books last', () {
+      final sorted = sortLibrary([
+        libBook('Never'),
+        libBook('Old', lastRead: 100),
+        libBook('New', lastRead: 900),
+      ], LibrarySortMode.recentlyRead);
+      expect(sorted.map((b) => b.title), ['New', 'Old', 'Never']);
+    });
+
+    test('saving a position records when the book was last read', () async {
+      await MyLibraryDb.instance.saveBookState('a.epub', 'epubcfi(/6/2)');
+      final lastRead = await MyLibraryDb.instance.getLastReadForAll();
+      expect(lastRead['a.epub'], isNotNull);
     });
 
     test('fromKey restores a persisted mode and falls back on garbage', () {

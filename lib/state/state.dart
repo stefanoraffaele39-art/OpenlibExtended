@@ -124,7 +124,7 @@ class ThemeModeNotifier extends StateNotifier<ThemeMode> {
       }
       SystemChrome.setSystemUIOverlayStyle(SystemUiOverlayStyle(
           systemNavigationBarColor:
-              isDark ? Colors.black : Colors.grey.shade200));
+              isDark ? const Color(0xFF262624) : Colors.grey.shade200));
     }
   }
 
@@ -449,6 +449,7 @@ final libraryBooksProvider = FutureProvider<List<LibraryBook>>((ref) async {
   if (books.isEmpty) return const [];
   final tags = await dataBase.getTagsForAll();
   final statuses = await dataBase.getStatusesForAll();
+  final lastRead = await dataBase.getLastReadForAll();
   return [
     for (final book in books)
       LibraryBook(
@@ -456,6 +457,7 @@ final libraryBooksProvider = FutureProvider<List<LibraryBook>>((ref) async {
         tags: tags[book.id] ?? const {},
         status: statuses[book.getFileName()] ?? ReadingStatus.unread,
         fileSizeBytes: await _fileSizeOf(book),
+        lastReadMs: lastRead[book.getFileName()],
       ),
   ];
 });

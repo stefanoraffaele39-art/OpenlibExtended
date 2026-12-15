@@ -16,6 +16,7 @@ import 'package:pdfrx/pdfrx.dart';
 // Project imports:
 import 'package:openlib/services/files.dart' show getFilePath;
 import 'package:openlib/ui/components/snack_bar_widget.dart';
+import 'package:openlib/ui/components/reader_navigation.dart';
 
 import 'package:openlib/state/state.dart'
     show
@@ -80,7 +81,9 @@ int initialPageFor(String? saved) {
   return page;
 }
 
-class _PdfViewPageState extends ConsumerState<PdfViewPage> {
+class _PdfViewPageState extends ConsumerState<PdfViewPage>
+    with WidgetsBindingObserver {
+  ReaderNavSettings _nav = const ReaderNavSettings();
   final PdfViewerController _controller = PdfViewerController();
   Timer? _positionSaveTimer;
   DateTime _lastSaved = DateTime.fromMillisecondsSinceEpoch(0);
@@ -96,20 +99,49 @@ class _PdfViewPageState extends ConsumerState<PdfViewPage> {
     // A dead process must not eat the reading position: save on a timer
     // while reading, on background, and on leave (deactivate).
     _positionSaveTimer = Timer.periodic(_saveInterval, (_) => _savePosition());
+    WidgetsBinding.instance.addObserver(this);
+    ReaderNavSettings.load().then((value) {
+      if (mounted) setState(() => _nav = value);
+    });
   }
 
   @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
     _positionSaveTimer?.cancel();
+    // Flush the last page: the debounce may have skipped the final turn.
+    _savePosition(force: true);
     super.dispose();
   }
 
-  Future<void> _savePosition() async {
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.paused ||
+        state == AppLifecycleState.inactive) {
+      _savePosition(force: true);
+    }
+  }
+
+  void _changeNav(ReaderNavSettings next) {
+    setState(() => _nav = next);
+    next.save();
+  }
+
+  /// Moves one page forward (direction 1) or back (-1).
+  void _turnPage(int direction) {
+    if (!_controller.isReady) return;
+    final current = _controller.pageNumber ?? _page;
+    final target = (current + direction).clamp(1, _controller.pageCount).toInt();
+    if (target == current) return;
+    _controller.goToPage(pageNumber: target);
+  }
+
+  Future<void> _savePosition({bool force = false}) async {
     // Debounce: the timer plus page-change saves must not write more
-    // often than the debounce window.
+    // often than the debounce window (unless forced on leave/pause).
     if (_page < 1) return;
     final now = DateTime.now();
-    if (now.difference(_lastSaved) < _saveDebounce) return;
+    if (!force && now.difference(_lastSaved) < _saveDebounce) return;
     _lastSaved = now;
     try {
       await savePdfPosition(widget.fileName, _page);
@@ -137,6 +169,7 @@ class _PdfViewPageState extends ConsumerState<PdfViewPage> {
           onPressed: () => Navigator.of(context).pop(),
         ),
         actions: [
+          ReaderNavMenuButton(settings: _nav, onChanged: _changeNav),
           IconButton(
             tooltip: AppLocalizations.of(context).previousPage,
             onPressed: () => _controller.goToPage(
@@ -169,7 +202,7 @@ class _PdfViewPageState extends ConsumerState<PdfViewPage> {
       body: filePath.when(
         data: (path) => ref.watch(getBookPosition(widget.fileName)).when(
               data: (saved) {
-                return PdfViewer.file(
+                final viewer = PdfViewer.file(
                   path,
                   controller: _controller,
                   initialPageNumber: initialPageFor(saved),
@@ -190,6 +223,19 @@ class _PdfViewPageState extends ConsumerState<PdfViewPage> {
                       });
                       _savePosition();
                     },
+                  ),
+                );
+                // In tap mode the viewer ignores touches itself (no
+                // scrolling or dragging); the detector above it turns
+                // edge taps into page turns.
+                return TapPagingDetector(
+                  enabled: _nav.tapPaging,
+                  rtl: _nav.rtl,
+                  onNext: () => _turnPage(1),
+                  onPrevious: () => _turnPage(-1),
+                  child: AbsorbPointer(
+                    absorbing: _nav.tapPaging,
+                    child: viewer,
                   ),
                 );
               },

@@ -18,7 +18,8 @@ enum LibrarySortMode {
   authorDesc('authorDesc'),
   fileSizeDesc('fileSizeDesc'),
   fileSizeAsc('fileSizeAsc'),
-  readingStatus('readingStatus');
+  readingStatus('readingStatus'),
+  recentlyRead('recentlyRead');
 
   const LibrarySortMode(this.key);
 
@@ -50,6 +51,8 @@ enum LibrarySortMode {
         return 'Smallest file';
       case LibrarySortMode.readingStatus:
         return 'Reading status';
+      case LibrarySortMode.recentlyRead:
+        return 'Recently read';
     }
   }
 }
@@ -63,11 +66,15 @@ class LibraryBook {
   final ReadingStatus status;
   final int? fileSizeBytes;
 
+  /// Last time the book was read, epoch milliseconds; null if never.
+  final int? lastReadMs;
+
   const LibraryBook({
     required this.book,
     this.tags = const {},
     this.status = ReadingStatus.unread,
     this.fileSizeBytes,
+    this.lastReadMs,
   });
 
   String get id => book.id;
@@ -111,6 +118,10 @@ List<LibraryBook> sortLibrary(List<LibraryBook> books, LibrarySortMode mode) {
         final c = x.status.index.compareTo(y.status.index);
         return c != 0 ? c : t(x).compareTo(t(y));
       });
+    case LibrarySortMode.recentlyRead:
+      // Most recently read first; never-opened books sink to the bottom
+      // in their stored (date-added) order, since List.sort is stable.
+      sorted.sort((x, y) => (y.lastReadMs ?? -1).compareTo(x.lastReadMs ?? -1));
   }
   if (mode == LibrarySortMode.dateAddedAsc) {
     return sorted.reversed.toList();

@@ -33,7 +33,7 @@ class AppNavigationBar extends StatelessWidget {
     return SafeArea(
       child: RepaintBoundary(
         child: ColoredBox(
-          color: isDark ? const Color(0xFF141414) : Colors.white,
+          color: isDark ? const Color(0xFF30302E) : Colors.white,
           // Keep GNav's original pills and hidden labels. Its container blocks
           // every tap until an animation ends; direct GButtons stay responsive.
           // The row keeps its natural size when it fits and scales down as a
