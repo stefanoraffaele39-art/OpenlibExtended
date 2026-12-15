@@ -163,6 +163,18 @@ jobs:
           storePassword=$STORE_PASSWORD
           keyPassword=$KEY_PASSWORD
           EOF
+          else
+            # No signing secrets (e.g. a fork): sign with a throwaway key so
+            # the APK is installable. An unsigned APK is rejected by Android.
+            keytool -genkeypair -v -keystore android/app/upload-keystore.jks \
+              -storepass android -keypass android -alias fork \
+              -keyalg RSA -keysize 2048 -validity 10000 -dname "CN=Openlib fork"
+            cat > android/key.properties << EOF
+          storeFile=${{ github.workspace }}/android/app/upload-keystore.jks
+          keyAlias=fork
+          storePassword=android
+          keyPassword=android
+          EOF
           fi
       - name: Get dependencies
         run: flutter pub get
