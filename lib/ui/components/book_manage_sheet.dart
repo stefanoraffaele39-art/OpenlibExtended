@@ -8,6 +8,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 // Project imports:
 import 'package:openlib/services/reading_status.dart';
 import 'package:openlib/state/state.dart';
+import 'package:openlib/ui/components/delete_dialog_widget.dart';
 import 'package:openlib/ui/components/reading_status_selector.dart';
 import 'package:openlib/ui/components/snack_bar_widget.dart';
 
@@ -21,12 +22,14 @@ class BookManageSheet extends ConsumerStatefulWidget {
     required this.fileName,
     required this.title,
     required this.initialStatus,
+    this.format,
   });
 
   final String bookId;
   final String fileName;
   final String title;
   final ReadingStatus initialStatus;
+  final String? format;
 
   @override
   ConsumerState<BookManageSheet> createState() => _BookManageSheetState();
@@ -94,6 +97,24 @@ class _BookManageSheetState extends ConsumerState<BookManageSheet> {
       ref.read(libraryTagFilterProvider.notifier).state = filter;
     }
     _reloadTags();
+  }
+
+  void _confirmDelete() {
+    showDialog(
+      context: context,
+      barrierDismissible: false,
+      builder: (BuildContext dialogContext) {
+        return ShowDeleteDialog(
+          id: widget.bookId,
+          format: widget.format ?? '',
+          fileName: widget.fileName,
+          // The dialog has already closed itself; close the sheet too.
+          onDelete: () {
+            if (mounted) Navigator.of(context).pop();
+          },
+        );
+      },
+    );
   }
 
   Future<void> _createTag() async {
@@ -193,6 +214,20 @@ class _BookManageSheetState extends ConsumerState<BookManageSheet> {
                       onPressed: _createTag,
                     ),
                   ],
+                ),
+                const Divider(height: 28),
+                SizedBox(
+                  width: double.infinity,
+                  child: OutlinedButton.icon(
+                    onPressed: _confirmDelete,
+                    icon: const Icon(Icons.delete_outline),
+                    label: Text(l10n.delete),
+                    style: OutlinedButton.styleFrom(
+                      foregroundColor: Theme.of(context).colorScheme.secondary,
+                      side: BorderSide(
+                          color: Theme.of(context).colorScheme.secondary),
+                    ),
+                  ),
                 ),
               ],
             ),

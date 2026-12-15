@@ -17,7 +17,10 @@ import 'package:openlib/ui/components/book_manage_sheet.dart';
 import 'package:openlib/ui/components/error_widget.dart';
 import 'package:openlib/ui/components/page_title_widget.dart';
 import 'package:openlib/ui/extensions.dart';
-import 'package:openlib/ui/mybook_page.dart';
+import 'package:openlib/ui/components/file_buttons_widget.dart'
+    show openCbrAndCbz;
+import 'package:openlib/ui/epub_viewer.dart' show launchEpubViewer;
+import 'package:openlib/ui/pdf_viewer.dart' show launchPdfViewer;
 
 class MyLibraryPage extends ConsumerStatefulWidget {
   const MyLibraryPage({super.key});
@@ -257,6 +260,19 @@ class _MyLibraryPageState extends ConsumerState<MyLibraryPage> {
     );
   }
 
+  /// Tapping a book opens it straight away, in the reader its format uses.
+  Future<void> _openBook(LibraryBook item) async {
+    final fileName = item.book.getFileName();
+    final format = (item.book.format ?? '').trim().toLowerCase();
+    if (format == 'pdf') {
+      await launchPdfViewer(fileName: fileName, context: context, ref: ref);
+    } else if (format == 'epub') {
+      await launchEpubViewer(fileName: fileName, context: context, ref: ref);
+    } else {
+      await openCbrAndCbz(fileName: fileName, context: context);
+    }
+  }
+
   void _openBookSheet(LibraryBook item) {
     showModalBottomSheet<void>(
       context: context,
@@ -266,6 +282,7 @@ class _MyLibraryPageState extends ConsumerState<MyLibraryPage> {
           fileName: item.book.getFileName(),
           title: item.title,
           initialStatus: item.status,
+          format: item.book.format,
         );
       },
     );
@@ -332,12 +349,7 @@ class _MyLibraryPageState extends ConsumerState<MyLibraryPage> {
                                     thumbnail: i.book.thumbnail,
                                     info: i.book.info,
                                     link: i.book.link,
-                                    onClick: () {
-                                      Navigator.push(context, MaterialPageRoute(
-                                          builder: (BuildContext context) {
-                                        return BookPage(id: i.id);
-                                      }));
-                                    },
+                                    onClick: () => _openBook(i),
                                     onLongPress: () => _openBookSheet(i)))
                                 .toList()),
                           ),

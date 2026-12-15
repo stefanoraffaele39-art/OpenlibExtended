@@ -10,6 +10,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 // Project imports:
 import 'package:openlib/state/state.dart'
     show checkIdExists, resultCoverProvider;
+import 'package:openlib/services/cover_headers.dart';
 import 'package:openlib/ui/extensions.dart';
 
 // Extract file type from book info string
@@ -29,11 +30,15 @@ String? getLanguage(String? info) => bookLanguageName(info);
 /// libgen mirrors serve /covers/ only with an ads.php Referer from the
 /// same host; the host is read from the cover URL itself so the app
 /// hardcodes no mirror address.
-Map<String, String>? _coverHeaders(String? coverUrl) {
-  if (coverUrl == null || !coverUrl.contains('libgen')) return null;
-  final origin = Uri.tryParse(coverUrl)?.origin;
-  if (origin == null) return null;
-  return {'Referer': '$origin/ads.php?md5=cover-lookup'};
+Map<String, String> _coverHeaders(String? coverUrl) {
+  if (coverUrl != null && coverUrl.contains('libgen')) {
+    final origin = Uri.tryParse(coverUrl)?.origin;
+    if (origin != null) {
+      return coverRequestHeaders(coverUrl,
+          referer: '$origin/ads.php?md5=cover-lookup');
+    }
+  }
+  return coverRequestHeaders(coverUrl);
 }
 
 class BookInfoCard extends ConsumerWidget {
@@ -79,7 +84,7 @@ class BookInfoCard extends ConsumerWidget {
     final hasThumbnail = thumbnail != null && thumbnail!.isNotEmpty;
     final lazyCover =
         hasThumbnail ? null : ref.watch(resultCoverProvider(link)).valueOrNull;
-    final coverUrl = hasThumbnail ? thumbnail : lazyCover;
+    final coverUrl = normalizeCoverUrl(hasThumbnail ? thumbnail : lazyCover);
 
     return InkWell(
       onTap: onClick,
@@ -110,7 +115,7 @@ class BookInfoCard extends ConsumerWidget {
                     height: 140,
                     width: 90,
                     child: const Center(
-                      child: Icon(Icons.menu_book_rounded),
+                      child: Icon(Icons.menu_book_rounded, color: Colors.black54),
                     ),
                   )
                 else
@@ -149,7 +154,7 @@ class BookInfoCard extends ConsumerWidget {
                       height: 140,
                       width: 90,
                       child: const Center(
-                        child: Icon(Icons.image_rounded),
+                        child: Icon(Icons.broken_image_outlined, color: Colors.black54),
                       ),
                     );
                   },

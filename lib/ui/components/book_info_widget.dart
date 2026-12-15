@@ -9,6 +9,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 // Project imports:
+import 'package:openlib/services/cover_headers.dart';
 import 'package:openlib/state/state.dart' show annaArchiveBaseUrlProvider;
 
 /// The URL the "open in site" button opens for a book.
@@ -56,7 +57,7 @@ class BookInfoWidget extends ConsumerWidget {
             AppLocalizations.of(context).noDescriptionAvailable;
     // Libgen results can have no cover at all; CachedNetworkImage requires
     // a non-null URL and used to crash the whole book page here.
-    final thumbnail = (data.thumbnail as String?) ?? '';
+    final thumbnail = normalizeCoverUrl(data.thumbnail as String?) ?? '';
     // SelectionArea makes title, author, info and description copyable.
     // The container must not be selectable itself, or taps on buttons in
     // the child slot stop working.
@@ -76,15 +77,28 @@ class BookInfoWidget extends ConsumerWidget {
                   height: 30,
                 ),
                 Center(
-                  child: CachedNetworkImage(
+                  child: thumbnail.isEmpty
+                      ? Container(
+                          decoration: BoxDecoration(
+                            borderRadius: BorderRadius.circular(10),
+                            color: Colors.grey,
+                          ),
+                          height: 230,
+                          width: 170,
+                          child: const Center(
+                            child: Icon(Icons.menu_book_rounded,
+                                color: Colors.black54),
+                          ),
+                        )
+                      : CachedNetworkImage(
                     height: 230,
                     width: 170,
                     imageUrl: thumbnail,
                     // libgen.li serves /covers/ only with an ads.php
                     // Referer; the book page itself is a valid one.
-                    httpHeaders: thumbnail.contains('libgen')
-                        ? {'Referer': data.link}
-                        : null,
+                    httpHeaders: coverRequestHeaders(thumbnail,
+                        referer:
+                            thumbnail.contains('libgen') ? data.link : null),
                     imageBuilder: (context, imageProvider) => Container(
                       decoration: BoxDecoration(
                         borderRadius:
@@ -112,7 +126,7 @@ class BookInfoWidget extends ConsumerWidget {
                         height: 230,
                         width: 170,
                         child: const Center(
-                          child: Icon(Icons.image_rounded),
+                          child: Icon(Icons.broken_image_outlined, color: Colors.black54),
                         ),
                       );
                     },

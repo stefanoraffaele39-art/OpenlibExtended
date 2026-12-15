@@ -6,6 +6,7 @@ import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 // Project imports:
+import 'package:openlib/services/cover_headers.dart';
 import 'package:openlib/ui/components/error_widget.dart';
 import 'package:openlib/ui/results_page.dart';
 import 'extensions.dart';
@@ -61,6 +62,8 @@ class TrendingPage extends ConsumerWidget {
                                     height: imageHeight,
                                     width: imageWidth,
                                     imageUrl: data[index].thumbnail!,
+                                    httpHeaders: coverRequestHeaders(
+                                        data[index].thumbnail),
                                     imageBuilder: (context, imageProvider) =>
                                         Container(
                                       decoration: BoxDecoration(
@@ -96,7 +99,7 @@ class TrendingPage extends ConsumerWidget {
                                         height: imageHeight,
                                         width: imageWidth,
                                         child: const Center(
-                                          child: Icon(Icons.image_rounded),
+                                          child: Icon(Icons.broken_image_outlined, color: Colors.black54),
                                         ),
                                       );
                                     },
