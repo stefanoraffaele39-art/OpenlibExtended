@@ -16,10 +16,8 @@ import 'package:desktop_webview_window/desktop_webview_window.dart';
 import 'package:openlib/l10n/app_localizations.dart';
 import 'package:openlib/l10n/locale_resolution.dart';
 import 'package:openlib/services/database.dart' show MyLibraryDb;
-import 'package:openlib/services/platform_utils.dart';
 import 'package:openlib/services/challenge_html_cache.dart';
 import 'package:openlib/services/webview_challenge_solver.dart';
-import 'package:openlib/services/update_checker.dart';
 import 'package:openlib/services/upgrade_detector.dart';
 import 'package:openlib/ui/mylibrary_page.dart';
 import 'package:openlib/ui/search_page.dart';
@@ -32,7 +30,6 @@ import 'package:openlib/ui/whats_new_page.dart';
 import 'package:openlib/services/files.dart'
     show moveFilesToAndroidInternalStorage;
 import 'package:openlib/services/download_manager.dart';
-import 'package:openlib/services/download_notification.dart';
 import 'package:openlib/services/instance_manager.dart';
 import 'package:openlib/state/state.dart'
     show
@@ -315,16 +312,9 @@ class _MainScreenState extends ConsumerState<MainScreen>
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
-    // Request notification permission after first frame (only on mobile)
-    if (PlatformUtils.isMobile) {
-      WidgetsBinding.instance.addPostFrameCallback((_) {
-        _checkAndRequestNotificationPermission();
-      });
-    }
-    // Check for updates after the app has loaded
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      _checkForUpdatesOnStartup();
-    });
+    // No startup prompts: the notification permission dialog and the
+    // "new version available" dialog are disabled on purpose. Updates
+    // can still be checked by hand in Settings.
     // Pull the mirror list from open-slum.org so the first search does
     // not wait on it.
     WidgetsBinding.instance.addPostFrameCallback((_) {
@@ -355,107 +345,6 @@ class _MainScreenState extends ConsumerState<MainScreen>
     await Future.delayed(const Duration(seconds: 1));
     if (!mounted) return;
     await InstanceManager().refreshOnStartup();
-  }
-
-  Future<void> _checkForUpdatesOnStartup() async {
-    // Small delay to let the UI settle
-    await Future.delayed(const Duration(seconds: 2));
-    if (!mounted) return;
-
-    try {
-      await UpdateCheckerService().checkAndShowUpdateDialog(context);
-    } catch (e) {
-      // Silently fail on startup - user can manually check in settings
-      debugPrint("Update check failed: $e");
-    }
-  }
-
-  Future<void> _checkAndRequestNotificationPermission() async {
-    // Skip on desktop platforms
-    if (PlatformUtils.isDesktop) return;
-
-    // Check if we should show the permission dialog
-    final prefs = MyLibraryDb.instance;
-    final hasAskedBefore = await prefs
-        .getPreference('hasAskedNotificationPermission')
-        .catchError((_) => 0);
-
-    if (hasAskedBefore == 0) {
-      // Check current permission status
-      final notificationService = DownloadNotificationService();
-      final currentStatus =
-          await notificationService.checkNotificationPermission();
-
-      if (!currentStatus && mounted) {
-        // Show the contextual dialog first
-        _showNotificationPermissionDialog();
-      } else {
-        // Already granted, just mark as asked
-        await prefs.savePreference('hasAskedNotificationPermission', 1);
-      }
-    }
-  }
-
-  void _showNotificationPermissionDialog() {
-    showDialog(
-      context: context,
-      builder: (BuildContext context) {
-        return AlertDialog(
-          title: Text(
-            AppLocalizations.of(context).enableNotifications,
-            style: TextStyle(
-              fontWeight: FontWeight.bold,
-              color: Theme.of(context).colorScheme.secondary,
-            ),
-          ),
-          content: Text(
-            AppLocalizations.of(context).notificationsExplanation,
-            style: TextStyle(
-              fontSize: 13,
-              color: Theme.of(context)
-                  .colorScheme
-                  .tertiary
-                  .withValues(alpha: 0.78),
-            ),
-          ),
-          actions: [
-            TextButton(
-              onPressed: () {
-                Navigator.of(context).pop();
-                // Don't mark as asked so we can ask again later
-              },
-              child: Text(
-                AppLocalizations.of(context).maybeLater,
-                style: TextStyle(
-                  color: Theme.of(context)
-                      .colorScheme
-                      .tertiary
-                      .withValues(alpha: 0.67),
-                ),
-              ),
-            ),
-            TextButton(
-              onPressed: () async {
-                Navigator.of(context).pop();
-                // Request permission when user clicks Enable
-                await DownloadNotificationService()
-                    .requestNotificationPermission();
-                // Mark that we've asked
-                await MyLibraryDb.instance
-                    .savePreference('hasAskedNotificationPermission', 1);
-              },
-              child: Text(
-                AppLocalizations.of(context).enable,
-                style: TextStyle(
-                  fontWeight: FontWeight.bold,
-                  color: Theme.of(context).colorScheme.secondary,
-                ),
-              ),
-            ),
-          ],
-        );
-      },
-    );
   }
 
   @override
